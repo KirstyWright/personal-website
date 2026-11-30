@@ -12,7 +12,7 @@ Personal site for Kirsty Wright. Single-page hub (hero + SnapMedic feature + pro
 - **Image**: `@nuxt/image` (`<NuxtImg>`, prefer `format="webp"`, explicit width/height)
 - **Fonts**: `@nuxtjs/google-fonts` — Fraunces 500, Inter 400/600, JetBrains Mono 400
 - **Package manager**: bun (`bun install`, `bun run dev`)
-- **Deploy**: Docker, see `Dockerfile` and `docker-compose.yml`
+- **Deploy**: Docker image (`Dockerfile`) on Kubernetes; a static Cloudflare Worker build is the extra target (README, "Cloudflare Workers")
 
 ## Conventions
 

@@ -1,0 +1,29 @@
+// kirsty-dev: the static build (`bun run generate:workers`, .output/public)
+// served as Workers static assets (SNA-3473). workers/site.js runs first for
+// every path, to reproduce server/ (the /b5parking crawler guard and no-cache
+// HTML) and so a missing /_nuxt/ chunk's 404 is not cached for a year. Other
+// headers: public/_headers.
+// No `routes` on purpose: the Worker is reachable on workers.dev only. Adding
+// the kirsty.dev route is the attended cutover (SNA-3476); deleting it is the
+// rollback. The www -> apex redirect stays where it is today and becomes a
+// Redirect Rule at cutover. See README.md, "Cloudflare Workers".
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kirsty-dev",
+  "main": "./workers/site.js",
+  "compatibility_date": "2026-11-27",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./.output/public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    // nuxt generate writes 404.html; unknown paths get it with a 404 status,
+    // as the Nuxt server answered.
+    "not_found_handling": "404-page",
+    // /cv/index.html is served at /cv, the URL the site links to; /cv/
+    // redirects there.
+    "html_handling": "drop-trailing-slash"
+  }
+}

@@ -82,39 +82,8 @@ jobs:
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
           tags: tag:ci
 
-      - name: Deploy to snapmedic-02 (optional redundancy)
-        if: vars.COMPOSE_ENABLED != 'false'
-        continue-on-error: true
-        env:
-          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
-        run: |
-          # mktemp + trap: a fixed path is predictable, and the plain `rm` at the
-          # end never runs if ssh exits non-zero — leaving a private key on the
-          # runner. The trap fires on any exit path.
-          KEY_FILE=$(mktemp)
-          trap 'rm -f "$KEY_FILE"' EXIT INT TERM
-          chmod 600 "$KEY_FILE"
-          # NOTE the trailing \n — OpenSSH rejects a key without it
-          # ("error in libcrypto"), and continue-on-error masks that into a
-          # green build that deployed nothing.
-          printf '%s\n' "$SSH_KEY" > "$KEY_FILE"
-          ssh -i "$KEY_FILE" \
-            -o StrictHostKeyChecking=no \
-            -o UserKnownHostsFile=/dev/null \
-            root@snapmedic-02 \
-            'cd /opt/kirsty-portfolio && \
-             docker compose pull && \
-             docker compose up -d --remove-orphans && \
-             docker image prune -f && \
-             echo "Deployed: $(docker compose ps --format '"'"'table {{.Name}}\t{{.Status}}'"'"')"'
-
-      # ── Dual deploy ──────────────────────────────────────────────────────
-      # Kubernetes (Civo) is primary. snapmedic-02 above is optional redundancy
-      # for a few weeks and may fail without failing the build.
-      #   gh variable set K8S_ENABLED     --body true
-      #   gh variable set COMPOSE_ENABLED --body false   # when the box retires
-      # ─────────────────────────────────────────────────────────────────────
-
+      # Kubernetes (Civo) is the only live target. The snapmedic-02 compose host
+      # was retired on 2026-08-30, so its SSH deploy step is gone.
 
       - name: Setup kubectl
         if: vars.K8S_ENABLED == 'true'
@@ -166,3 +135,65 @@ jobs:
             echo "attempt $i -> $CODE"; sleep 6
           done
           echo "::error::kirsty.dev did not respond healthily"; exit 1
+
+  # Additional target during the Cloudflare Workers overlap (SNA-3473). The
+  # Kubernetes deploy above stays the live path; this publishes a static build
+  # (`bun run generate:workers`) to the kirsty-dev Worker on its workers.dev URL
+  # only. There is no route yet: adding it is the attended cutover (SNA-3476,
+  # README "Cloudflare Workers"). Off until the WORKERS_DEPLOY_ENABLED repository
+  # variable is `true`; once on, a failed deploy or smoke check fails this job
+  # (not the Docker or Kubernetes ones).
+  worker:
+    name: Deploy kirsty-dev Worker (Cloudflare)
+    if: >-
+      vars.WORKERS_DEPLOY_ENABLED == 'true' &&
+      (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3'
+
+      # wrangler 4 needs Node >= 22.12; Nuxt runs on Node, as in the Dockerfile.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Generate static site
+        env:
+          NUXT_PUBLIC_SITE_URL: https://kirsty.dev
+        run: node node_modules/nuxt/bin/nuxt.mjs generate --envName workers
+
+      - name: Deploy Worker
+        id: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          node node_modules/wrangler/bin/wrangler.js deploy
+          node -e '
+            const fs = require("node:fs")
+            const events = fs.readFileSync(process.env.WRANGLER_OUTPUT_FILE_PATH, "utf8")
+              .split("\n").filter(Boolean).map(line => JSON.parse(line))
+            const url = events.find(e => e.type === "deploy")?.targets?.find(t => t.startsWith("https://") && t.endsWith(".workers.dev"))
+            if (!url) { console.error("wrangler reported no workers.dev URL"); process.exit(1) }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `url=${url}\n`)
+          '
+
+      - name: Smoke-check Worker
+        env:
+          WORKER_URL: ${{ steps.worker.outputs.url }}
+        run: node scripts/smoke-workers.mjs "$WORKER_URL"

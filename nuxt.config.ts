@@ -9,6 +9,31 @@ export default defineNuxtConfig({
     '@nuxtjs/google-fonts'
   ],
 
+  // `nuxt generate --envName workers` (bun run generate:workers): a fully static
+  // build in .output/public for the Cloudflare Worker (SNA-3473). The Docker
+  // image's `nuxt build` never sees this block, so it stays a node-server build
+  // with server/ handling every request.
+  // /b5parking is not linked from the site, so the crawler would not find it;
+  // it is listed here. Its crawler guard and the HTML no-cache rule from server/
+  // are reproduced in workers/site.js, because a static build has no server.
+  // @nuxt/image switches to its static provider on generate and prerenders the
+  // sizes the pages use under /_ipx.
+  $env: {
+    workers: {
+      nitro: {
+        preset: 'static',
+        // Cloudflare compresses at the edge; .br/.gz sidecars would only be
+        // served as extra files.
+        compressPublicAssets: false,
+        prerender: {
+          crawlLinks: true,
+          routes: ['/', '/cv', '/b5parking'],
+          failOnError: true
+        }
+      }
+    }
+  },
+
   devtools: { enabled: true },
 
   app: {
