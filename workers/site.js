@@ -61,7 +61,7 @@ const AI_PATTERN = new RegExp(AI_AGENTS.map(a => a.replace(/[.*+?^${}()|[\]\\]/g
 
 const ROBOTS_TAG = 'noindex, nofollow, noarchive, nosnippet, noimageai, noai'
 
-// The `/*` rule of public/_headers. Cloudflare does not apply _headers to a
+// The `/*` rule of workers/public/_headers. Cloudflare does not apply _headers to a
 // response the Worker builds itself (the 403 below). Keep the two in step.
 const SECURITY_HEADERS = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains',

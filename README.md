@@ -29,11 +29,11 @@ Kubernetes. During the overlap **Kubernetes stays live and unchanged**: the Dock
 
 | File | Purpose |
 | --- | --- |
-| `nuxt.config.ts` (`$env.workers`) | `nuxt generate --envName workers` (`bun run generate:workers`): static preset, prerenders `/`, `/cv` and the unlinked `/b5parking`, no `.br`/`.gz` sidecars. `@nuxt/image` prerenders the sizes the pages use under `/_ipx`. Google Fonts are already downloaded at build time by `@nuxtjs/google-fonts`. |
+| `nuxt.config.ts` (`$env.workers`) | `nuxt generate --envName workers` (`bun run generate:workers`): static preset, prerenders `/`, `/cv` and (by route rule, so it is not listed in the build manifest) the unlinked `/b5parking`, adds `workers/public`, no `.br`/`.gz` sidecars. `@nuxt/image` prerenders the sizes the pages use under `/_ipx`. Google Fonts are already downloaded at build time by `@nuxtjs/google-fonts`. |
 | `wrangler.jsonc` | Static assets from `.output/public`, `not_found_handling: 404-page` (Nuxt's `404.html` with a 404 status), `html_handling: drop-trailing-slash` (`/cv`, not `/cv/`), observability on, `workers_dev: true`, **no `routes`**. |
 | `workers/site.js` | Runs first for every path and reproduces `server/`: `/b5parking` (any case) gets `X-Robots-Tag` and a 403 for AI crawlers, case variants redirect to `/b5parking`, and HTML is `no-cache, no-store, must-revalidate`, including the 404 page for a missing `/_nuxt/` chunk. Keep its `AI_AGENTS` in step with `server/middleware/b5parking-guard.ts`. |
-| `public/_headers` | HSTS (sent today by the ingress), `nosniff`, `X-Frame-Options`, `Referrer-Policy`, and a one-year `immutable` cache on the hashed `/_nuxt/*`. |
-| `public/health` | Static `ok` probe target. |
+| `workers/public/_headers` | HSTS (sent today by the ingress), `nosniff`, `X-Frame-Options`, `Referrer-Policy`, and a one-year `immutable` cache on the hashed `/_nuxt/*` (not `builds/latest.json`). Only in the Worker build. |
+| `workers/public/health` | Static `ok` probe target. |
 | `scripts/smoke-workers.mjs` | Post-deploy check: `/`, `/health`, `/cv` 200 with headers, the `/b5parking` guard (tag, redirect, 403 for GPTBot), an `immutable` bundle, uncached 404s. Also runs against `wrangler dev`. |
 
 Try it locally (no Cloudflare login needed):

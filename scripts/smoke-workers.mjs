@@ -96,6 +96,17 @@ async function checks() {
     console.log(`${hashed}: 200, immutable`)
   }
 
+  {
+    const { response, body } = await get('/_nuxt/builds/latest.json')
+    assert.equal(response.status, 200, '/_nuxt/builds/latest.json status')
+    assert.equal(header(response, 'cache-control'), 'no-cache', 'latest.json must revalidate')
+    const { id } = JSON.parse(body)
+    const meta = await get(`/_nuxt/builds/meta/${id}.json`)
+    assert.equal(meta.response.status, 200, 'build meta status')
+    assert.ok(!/b5parking/i.test(meta.body), 'the build manifest must not list /b5parking')
+    console.log('/_nuxt/builds/latest.json: no-cache; build manifest does not list /b5parking')
+  }
+
   for (const path of ['/_nuxt/definitely-missing-0000.js', '/definitely-missing-0000']) {
     const { response } = await get(path)
     assert.equal(response.status, 404, `${path} status`)

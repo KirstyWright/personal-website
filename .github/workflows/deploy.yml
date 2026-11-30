@@ -56,7 +56,8 @@ jobs:
             # definitions of "short sha" that can silently diverge.
             type=raw,value=prod-${{ steps.k8stag.outputs.sha }}
             type=raw,value=prod-latest,enable={{is_default_branch}}
-            # :latest only while snapmedic-02 still pulls by that tag.
+            # :latest was for the retired snapmedic-02 compose host. Kept until
+            # nothing else is confirmed to pull it (k8s cleanup after SNA-3476).
             type=raw,value=latest,enable=${{ vars.COMPOSE_ENABLED != 'false' }}
             type=sha,format=short
 
