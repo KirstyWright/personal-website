@@ -1,0 +1,30 @@
+# Cloudflare Workers static-assets headers for kirsty.dev (SNA-3473).
+# nuxt.config.ts adds workers/public to the `workers` generate build only, so
+# this file lands in .output/public there and never in the Docker image.
+# There is no nginx config in this repo. kirsty.dev sends HSTS today (from the
+# ingress), kept here so the cutover does not drop it. nosniff, X-Frame-Options
+# and Referrer-Policy (the browser default, made explicit) are additions. A CSP
+# is a follow-up: the page uses inline Nuxt scripts and Leaflet's OSM tiles.
+# workers/site.js sets Cache-Control on HTML and handles /b5parking.
+# Limits: 100 rules, 2,000 characters per line, one splat per pattern.
+
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# Nuxt writes content-hashed files to /_nuxt, as Nitro's own public-asset
+# rule assumed (immutable, one year). The one exception is the build pointer
+# builds/latest.json, which must revalidate; the detach comes after the broad
+# rule so the value is replaced rather than joined.
+/_nuxt/*
+  Cache-Control: public, max-age=31536000, immutable
+/_nuxt/builds/latest.json
+  ! Cache-Control
+  Cache-Control: no-cache
+
+# Static probe target for the Worker. No extension, so declare the type.
+/health
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-store

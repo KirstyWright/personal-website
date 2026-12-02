@@ -1,4 +1,7 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineNuxtConfig({
@@ -8,6 +11,56 @@ export default defineNuxtConfig({
     '@nuxt/image',
     '@nuxtjs/google-fonts'
   ],
+
+  // `nuxt generate --envName workers` (bun run generate:workers): a fully static
+  // build in .output/public for the Cloudflare Worker (SNA-3473). The Docker
+  // image's `nuxt build` never sees this block, so it stays a node-server build
+  // with server/ handling every request.
+  // /b5parking is not linked from the site, so the crawler would not find it;
+  // a route rule prerenders it. Nuxt lists every prerendered page in the public
+  // /_nuxt/builds/meta/<id>.json, and its route-rule exclusion for that list does
+  // not match in Nuxt 3.21 (findAllRoutes returns { data } wrappers), so the
+  // `compiled` hook below takes /b5parking out of it. Its crawler guard and the
+  // HTML no-cache rule from server/ are reproduced in workers/site.js, because a
+  // static build has no server.
+  // workers/public (_headers, health) is added only to this build, so the
+  // node-server image does not serve those files.
+  // @nuxt/image switches to its static provider on generate and prerenders the
+  // sizes the pages use under /_ipx.
+  $env: {
+    workers: {
+      routeRules: {
+        '/b5parking': { prerender: true }
+      },
+      hooks: {
+        'nitro:init'(nitro) {
+          nitro.hooks.hook('compiled', async () => {
+            const dir = join(nitro.options.output.publicDir, nitro.options.baseURL, '_nuxt/builds/meta')
+            for (const name of await readdir(dir)) {
+              const file = join(dir, name)
+              const meta = JSON.parse(await readFile(file, 'utf8')) as { prerendered?: string[] }
+              meta.prerendered = (meta.prerendered ?? []).filter((route: string) => !route.toLowerCase().startsWith('/b5parking'))
+              await writeFile(file, JSON.stringify(meta))
+            }
+          })
+        }
+      },
+      nitro: {
+        preset: 'static',
+        // Cloudflare compresses at the edge; .br/.gz sidecars would only be
+        // served as extra files.
+        compressPublicAssets: false,
+        publicAssets: [
+          { dir: fileURLToPath(new URL('./workers/public', import.meta.url)), maxAge: 0 }
+        ],
+        prerender: {
+          crawlLinks: true,
+          routes: ['/', '/cv'],
+          failOnError: true
+        }
+      }
+    }
+  },
 
   devtools: { enabled: true },
 

@@ -13,3 +13,4 @@ dist
 .env.*
 .claude
 README.md
+.wrangler
